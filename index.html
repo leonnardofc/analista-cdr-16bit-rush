@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analista CDR: 16-Bit Rush (v3 — Inventário GTIN)</title>
+  <style>
+    :root {
+      --bg: #0b1120; --panel: #131c31; --panel-2: #1e293b; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --warn: #f59e0b;
+      --ok: #22c55e; --danger: #ef4444;
+    }
+    body.hc {
+      --bg: #000000; --panel: #0a0a0a; --panel-2: #141414; --border: #ffffff;
+      --text: #ffffff; --muted: #e5e7eb; --accent: #00ffff; --warn: #ffff00;
+      --ok: #00ff00; --danger: #ff3333;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+    body {
+      background: var(--bg); color: var(--text); display: flex; flex-direction: column;
+      align-items: center; min-height: 100vh; padding: 10px; gap: 8px;
+    }
+    .bar {
+      width: 100%; max-width: 1040px; background: var(--panel); border: 2px solid var(--border);
+      border-radius: 10px; padding: 8px 12px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .hud-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill {
+      background: var(--panel-2); border: 1px solid var(--border); padding: 4px 9px;
+      border-radius: 7px; font-size: 12px; font-weight: 600;
+    }
+    .pill strong { color: var(--accent); }
+    .boss-row {
+      width: 100%; max-width: 1040px; background: var(--panel); border: 2px solid var(--border);
+      border-left: 6px solid var(--warn); border-radius: 10px; padding: 8px 12px;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .boss-portrait {
+      width: 52px; height: 52px; border-radius: 8px; border: 2px solid var(--warn);
+      background: #0f172a; flex-shrink: 0;
+    }
+    .boss-copy { flex: 1; font-size: 13px; line-height: 1.35; }
+    .boss-copy b { color: var(--warn); }
+    .btn {
+      background: #2563eb; color: #fff; border: 1px solid rgba(255,255,255,.2);
+      border-radius: 7px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .btn:hover { filter: brightness(1.12); }
+    .btn.sec { background: var(--panel-2); color: var(--text); }
+    .btn.ok { background: #15803d; }
+    .stage-wrap {
+      position: relative; width: 100%; max-width: 1040px; border-radius: 12px;
+      overflow: hidden; border: 3px solid var(--border); box-shadow: 0 18px 40px rgba(0,0,0,.5);
+    }
+    canvas { display: block; width: 100%; height: auto; background: #0f172a; }
+    .modal {
+      position: absolute; inset: 0; background: rgba(2, 6, 23, 0.86); display: none;
+      align-items: center; justify-content: center; padding: 16px; z-index: 10;
+    }
+    .modal.active { display: flex; }
+    .card {
+      background: var(--panel); border: 2px solid var(--accent); border-radius: 12px;
+      padding: 18px; max-width: 620px; width: 100%; display: flex; flex-direction: column;
+      gap: 12px; max-height: 88vh; overflow-y: auto;
+    }
+    .card h2, .card h3 { color: var(--warn); }
+    .opts { display: flex; flex-direction: column; gap: 8px; }
+    .opt {
+      text-align: left; background: var(--panel-2); border: 1px solid var(--border);
+      color: var(--text); padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 13px;
+    }
+    .opt:hover { border-color: var(--accent); }
+    .grid-agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
+    .agent-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px; font-size: 12px; }
+    .agent-box strong { color: var(--ok); display: block; margin-bottom: 2px; }
+    .remap-row { display: flex; justify-content: space-between; align-items: center; background: var(--panel-2); padding: 7px 10px; border-radius: 7px; font-size: 13px; }
+    .footer-bar { width: 100%; max-width: 1040px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+    .touch { display: flex; gap: 5px; }
+    .tbtn { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-weight: 700; cursor: pointer; user-select: none; }
+    .tbtn:active { background: #2563eb; }
+    .timer-bar { height: 8px; background: var(--panel-2); border-radius: 99px; overflow: hidden; border: 1px solid var(--border); }
+    .timer-fill { height: 100%; background: var(--warn); width: 100%; transition: width .1s linear; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <div class="hud-group">
+      <div class="pill">Tela: <strong id="h-stage">1/10</strong></div>
+      <div class="pill">Setor: <strong id="h-arch">Doca</strong></div>
+      <div class="pill">Tempo: <strong id="h-time">45s</strong></div>
+      <div class="pill">Cobranças: <strong id="h-faults">0/3</strong></div>
+      <div class="pill">Pontos: <strong id="h-score">0</strong></div>
+      <div class="pill">Combo: <strong id="h-combo">x1</strong></div>
+    </div>
+    <div class="hud-group">
+      <button class="btn sec" id="btn-agents">Agentes (8) [G]</button>
+      <button class="btn sec" id="btn-cfg">Opções</button>
+      <button class="btn sec" id="btn-export">CSV B2B</button>
+      <button class="btn sec" id="btn-reset">Reset [R]</button>
+    </div>
+  </div>
+
+  <div class="boss-row">
+    <canvas id="boss-canvas" class="boss-portrait" width="52" height="52"></canvas>
+    <div class="boss-copy">
+      <b>Dai (Supervisora):</b> <span id="boss-line">Carregando turno...</span>
+    </div>
+    <button class="btn" id="btn-act">Dar Ganho [E]</button>
+  </div>
+
+  <div class="stage-wrap">
+    <canvas id="game" width="1040" height="520"></canvas>
+
+    <div class="modal" id="modal-quiz">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3 id="q-title">Validação de Ganho (GTIN)</h3>
+          <span class="pill" id="q-sec">10s</span>
+        </div>
+        <div class="timer-bar"><div class="timer-fill" id="q-bar"></div></div>
+        <p id="q-text" style="font-size:14px;"></p>
+        <div class="opts" id="q-opts"></div>
+      </div>
+    </div>
+
+    <div class="modal" id="modal-summary">
+      <div class="card">
+        <h2 id="sum-title">Fechamento da Tela</h2>
+        <p id="sum-stats" style="font-size:14px;line-height:1.5;"></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn ok" id="btn-next">Próxima Tela</button>
+          <button class="btn sec" id="btn-retry">Repetir Tela</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" id="modal-agents">
+      <div class="card">
+        <h2>Esquadrilha de 8 Agentes (Inventário GTIN)</h2>
+        <div class="grid-agents" id="agents-list"></div>
+        <button class="btn" onclick="closeModals()">Fechar</button>
+      </div>
+    </div>
+
+    <div class="modal" id="modal-cfg">
+      <div class="card">
+        <h2>Acessibilidade, Áudio & Controles</h2>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="cfg-hc" /> Modo Alto Contraste / Daltônico</label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="cfg-shake" checked /> Screen Shake</label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:13px;"><input type="checkbox" id="cfg-audio" checked /> Áudio Chiptune & SFX</label>
+        <div id="remap-list"></div>
+        <button class="btn" onclick="closeModals()">Salvar e Fechar</button>
+      </div>
+    </div>
+
+    <div class="modal active" id="modal-start">
+      <div class="card" style="text-align:center;">
+        <h2>Analista CDR: 16-Bit Rush (v3 GTIN)</h2>
+        <p style="font-size:14px;line-height:1.5;color:var(--muted);">
+          <strong>Wevisson</strong> (Inventário) precisa recuperar os <strong>GTINs</strong> perdidos e dar ganho com critério sob a cobrança direta da supervisora <strong>Dai</strong> em <strong>10 telas</strong>.
+        </p>
+        <button class="btn ok" id="btn-start">Iniciar Cobrança</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <div id="key-legend">WASD/Setas: Mover • Espaço: Pular • Shift: Dash • E: Dar Ganho • 1/2/3: Validar GTIN</div>
+    <div class="touch">
+      <button class="tbtn" data-act="left">◀</button>
+      <button class="tbtn" data-act="up">▲</button>
+      <button class="tbtn" data-act="right">▶</button>
+      <button class="tbtn" data-act="dash">DASH</button>
+      <button class="tbtn" data-act="act">E</button>
+    </div>
+  </div>
+
+  <script>
+    const SAVE_KEY = "cdr_16bit_v3_gtin_save";
+    const AGENTS = [
+      ["1. Level Design", "3 arquétipos (Doca, Esteira, Auditoria) focados em recuperação de GTIN."],
+      ["2. Game Feel", "Hit-stop, seta para o próximo GTIN e régua de velocidade na auditoria."],
+      ["3. Arquitetura & Save", "Persistência em localStorage, reset limpo e telemetria de cobranças."],
+      ["4. Direção Visual", "Camadas contrastadas, Wevisson sem faixa e retrato da Dai atualizado."],
+      ["5. Ação-Conferência", "Validação rápida de GTIN e motivo de ganho antes do relógio zerar."],
+      ["6. Narrativa GTIN", "Cobrança direta da Dai sobre saldo, divergência e ganho."],
+      ["7. Acessibilidade", "Alto contraste, reduzir tremor, remapeamento e controles touch."],
+      ["8. Áudio, Rank & B2B", "Chiptune, Rank S–C e exportação CSV de cobranças por tela."]
+    ];
+
+    const AudioEng = (() => {
+      let ctx = null;
+      const ensure = () => {
+        if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === "suspended") ctx.resume();
+      };
+      const beep = (freq, dur, type = "square", gain = 0.04) => {
+        if (!state.cfg.audio) return;
+        try {
+          ensure();
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = type; o.frequency.value = freq; g.gain.value = gain;
+          o.connect(g); g.connect(ctx.destination);
+          o.start(); o.stop(ctx.currentTime + dur);
+        } catch {}
+      };
+      return {
+        ok: () => { beep(523, 0.07); setTimeout(() => beep(784, 0.09), 65); },
+        err: () => { beep(190, 0.14, "sawtooth", 0.06); setTimeout(() => beep(130, 0.18, "sawtooth", 0.06), 110); },
+        jump: () => beep(360, 0.06, "triangle", 0.05),
+        dash: () => beep(640, 0.05, "square", 0.03)
+      };
+    })();
+
+    const STAGES = [
+      { name: "Chamado da Dai", arch: "Doca", time: 45, speedCap: 230, line: "Wevisson, sumiram 3 GTINs na rua! Recupera isso logo e vem dar ganho.", q: "Antes de dar ganho no GTIN recuperado, o que você checa?", opts: ["Contagem física e saldo no sistema", "Só a cor da caixa", "Ignora o coletor"], ans: 0, plats: [[240,360,150],[500,300,160],[760,360,150]] },
+      { name: "Varredura de Corredor", arch: "Esteira", time: 44, speedCap: 220, line: "Não enrola! Ache os 3 GTINs fora do endereço e encerra esse chamado.", q: "GTIN achado fora do rack mas sem registro. Qual ação?", opts: ["Conferir lote e lançar ganho", "Jogar na sobra sem bipar", "Apagar a rua"], ans: 0, plats: [[220,370,170],[480,320,170],[740,370,170]] },
+      { name: "Divergência de Coletor", arch: "Auditoria", time: 42, speedCap: 155, line: "Área de auditoria! Sem correr, cruza o GTIN e justifica o ganho.", q: "Divergência entre bipagem e saldo: o que exige a Dai?", opts: ["Justificativa e rastreio do GTIN", "Apenas um OK verbal", "Fechar o turno"], ans: 0, plats: [[260,350,160],[560,290,160]] },
+      { name: "Sobra na Esteira", arch: "Doca", time: 42, speedCap: 240, line: "Tem GTIN sobrando na esteira! Recolhe os 3 e valida a entrada.", q: "Sobra confirmada como ganho real. Onde ela entra?", opts: ["No ajuste de saldo do GTIN", "No lixo da doca", "Em outro CNPJ"], ans: 0, plats: [[210,340,150],[440,260,150],[690,330,160]] },
+      { name: "Auditoria da Dai", arch: "Auditoria", time: 40, speedCap: 150, line: "Estou de olho! Zero Dash aqui — ganho sem critério vira cobrança.", q: "Qual o risco de dar ganho apressado sem dupla checagem?", opts: ["Estourar acuracidade do CD", "Aumentar o espaço do rack", "Melhorar o frete"], ans: 0, plats: [[250,340,160],[540,340,160]] },
+      { name: "Endereçamento Perdido", arch: "Esteira", time: 40, speedCap: 215, line: "Os GTINs voltaram pro endereço errado de novo! Resolve e lança ganho.", q: "Ao devolver GTIN ao endereço correto, você:", opts: ["Atualiza endereço e valida saldo", "Deixa no chão do corredor", "Troca o código de barras"], ans: 0, plats: [[270,360,170],[560,320,170]] },
+      { name: "Ganho Parcial no Box", arch: "Doca", time: 38, speedCap: 245, line: "Box parado com GTIN pendente! Recolhe os 3 e fecha a cobrança.", q: "Para liberar ganho parcial no box, você confirma:", opts: ["Quantidade exata do GTIN", "Apenas a placa da doca", "Hora do lanche"], ans: 0, plats: [[230,350,150],[470,270,150],[720,340,150]] },
+      { name: "Cíclico Surpresa", arch: "Esteira", time: 38, speedCap: 215, line: "Mudou a prioridade! Recupera esses GTINs antes que feche o balanço.", q: "O que define inventário acurado no fim do dia?", opts: ["GTIN físico igual ao sistema", "Muitas caixas no pallet", "Zero bipagem"], ans: 0, plats: [[240,360,160],[520,300,160],[760,360,140]] },
+      { name: "Pré-Fechamento CDR", arch: "Auditoria", time: 36, speedCap: 160, line: "Não quero furo no pré-fechamento! Confere os GTINs com calma.", q: "Pendência de ganho aberta no pré-fechamento: você:", opts: ["Trata e registra antes do corte", "Esconde no relatório", "Adia pra semana que vem"], ans: 0, plats: [[260,340,170],[560,290,170]] },
+      { name: "Cobrança Final da Dai", arch: "Doca", time: 36, speedCap: 250, line: "Última tela, Wevisson! Entrega todos os GTINs limpos e bate Rank S.", q: "Qual a entrega final do Inventário no CDR?", opts: ["Saldo íntegro e GTIN rastreável", "Planilha incompleta", "Divergência sem motivo"], ans: 0, plats: [[240,340,160],[500,260,160],[760,330,160]] }
+    ];
+
+    const state = {
+      stage: 0, score: 0, combo: 1, faults: 0, timeLeft: 45, collected: 0,
+      items: [], terminal: { x: 920, y: 380, w: 72, h: 68 },
+      player: { x: 80, y: 380, w: 34, h: 52, vx: 0, vy: 0, grounded: false, dashTimer: 0, dashCd: 0, facing: 1 },
+      hitStop: 0, shake: 0, quiz: null, paused: true, telemetry: [],
+      cfg: { hc: false, shake: true, audio: true },
+      keysMap: { left: "ArrowLeft", right: "ArrowRight", jump: " ", dash: "Shift", act: "e" }
+    };
+
+    const keys = {};
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    function saveGame() {
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify({ stage: state.stage, score: state.score, cfg: state.cfg, keysMap: state.keysMap, telemetry: state.telemetry })); } catch {}
+    }
+    function loadGame() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+        if (!raw) return;
+        state.stage = Math.min(9, Math.max(0, raw.stage || 0));
+        state.score = raw.score || 0;
+        if (raw.cfg) state.cfg = { ...state.cfg, ...raw.cfg };
+        if (raw.keysMap) state.keysMap = { ...state.keysMap, ...raw.keysMap };
+        if (Array.isArray(raw.telemetry)) state.telemetry = raw.telemetry;
+      } catch {}
+    }
+
+    function initStage(idx) {
+      state.stage = idx;
+      const st = STAGES[idx];
+      state.timeLeft = st.time; state.faults = 0; state.combo = 1; state.collected = 0; state.quiz = null;
+      state.player.x = 70; state.player.y = 380; state.player.vx = 0; state.player.vy = 0;
+      state.items = [
+        { x: 290, y: 315, done: false, label: "GTIN 1" },
+        { x: 560, y: 255, done: false, label: "GTIN 2" },
+        { x: 810, y: 315, done: false, label: "GTIN 3" }
+      ];
+      document.getElementById("boss-line").textContent = st.line;
+      syncHUD(); saveGame();
+    }
+
+    function syncHUD() {
+      const st = STAGES[state.stage];
+      document.getElementById("h-stage").textContent = `${state.stage + 1}/10`;
+      document.getElementById("h-arch").textContent = st.arch;
+      document.getElementById("h-time").textContent = `${Math.max(0, Math.ceil(state.timeLeft))}s`;
+      document.getElementById("h-faults").textContent = `${state.faults}/3`;
+      document.getElementById("h-score").textContent = state.score;
+      document.getElementById("h-combo").textContent = `x${state.combo}`;
+      document.body.classList.toggle("hc", !!state.cfg.hc);
+    }
+
+    function addFault(reason) {
+      state.faults++; state.combo = 1; state.score = Math.max(0, state.score - 40);
+      state.hitStop = 6; state.shake = state.cfg.shake ? 10 : 0;
+      state.telemetry.push({ stage: state.stage + 1, reason, ts: new Date().toISOString() });
+      AudioEng.err();
+      document.getElementById("boss-line").textContent = `Cobrança da Dai (${reason})! Faltas: ${state.faults}/3.`;
+      syncHUD();
+      if (state.faults >= 3) finishStage(false);
+    }
+
+    function openQuiz() {
+      if (state.collected < 3) {
+        document.getElementById("boss-line").textContent = `Recupera os 3 GTINs antes de dar ganho (${state.collected}/3).`;
+        return;
+      }
+      const st = STAGES[state.stage];
+      state.quiz = { deadline: performance.now() + 10000 };
+      document.getElementById("q-title").textContent = `Dar Ganho — ${st.name}`;
+      document.getElementById("q-text").textContent = st.q;
+      const opts = document.getElementById("q-opts");
+      opts.innerHTML = "";
+      st.opts.forEach((txt, i) => {
+        const b = document.createElement("button");
+        b.className = "opt"; b.textContent = `[${i + 1}] ${txt}`;
+        b.onclick = () => answerQuiz(i);
+        opts.appendChild(b);
+      });
+      document.getElementById("modal-quiz").classList.add("active");
+    }
+
+    function answerQuiz(idx) {
+      if (!state.quiz) return;
+      const st = STAGES[state.stage];
+      state.quiz = null;
+      document.getElementById("modal-quiz").classList.remove("active");
+      if (idx === st.ans) {
+        state.score += 180 * state.combo;
+        state.combo = Math.min(5, state.combo + 1);
+        AudioEng.ok();
+        finishStage(true);
+      } else {
+        addFault("Ganho inválido no GTIN");
+      }
+    }
+
+    function finishStage(passed) {
+      state.paused = true;
+      const acc = Math.max(0, 100 - state.faults * 25);
+      const rank = !passed ? "C" : (state.faults === 0 && state.timeLeft > 12 ? "S" : state.faults <= 1 ? "A" : "B");
+      document.getElementById("sum-title").textContent = passed ? `Tela ${state.stage + 1} Fechada — Rank ${rank}` : `Cobrança Estourada — Rank ${rank}`;
+      document.getElementById("sum-stats").innerHTML = `Setor: <b>${STAGES[state.stage].name}</b><br>Acuracidade GTIN: <b>${acc}%</b> • Cobranças: <b>${state.faults}/3</b> • Tempo: <b>${Math.max(0, state.timeLeft).toFixed(1)}s</b><br>Pontos: <b>${state.score}</b>`;
+      document.getElementById("btn-next").style.display = passed && state.stage < 9 ? "inline-block" : "none";
+      document.getElementById("modal-summary").classList.add("active");
+      saveGame();
+    }
+
+    // Retrato 16-bit da Dai baseado na foto enviada (castanho-escuro ondulado, pele morena, argolinha, blusa preta)
+    function drawDaiPortrait() {
+      const bc = document.getElementById("boss-canvas").getContext("2d");
+      bc.clearRect(0, 0, 52, 52);
+      bc.fillStyle = "#18181b"; bc.fillRect(0, 0, 52, 52);
+
+      // Cabelo ondulado volumoso jogado para o lado direito da imagem
+      bc.fillStyle = "#241712";
+      bc.beginPath();
+      bc.ellipse(27, 26, 20, 24, 0.25, 0, Math.PI * 2);
+      bc.fill();
+      bc.fillStyle = "#3a241b";
+      bc.fillRect(28, 8, 16, 38);
+      bc.fillRect(34, 18, 12, 26);
+
+      // Rosto moreno
+      bc.fillStyle = "#b9794b";
+      bc.fillRect(15, 12, 21, 23);
+      bc.fillStyle = "#a36339";
+      bc.fillRect(15, 29, 21, 6);
+
+      // Sobrancelhas marcadas
+      bc.fillStyle = "#1c120e";
+      bc.fillRect(16, 17, 7, 2.5);
+      bc.fillRect(27, 17, 8, 2.5);
+
+      // Olhos
+      bc.fillStyle = "#140f0d";
+      bc.fillRect(18, 21, 4, 3);
+      bc.fillRect(29, 21, 4, 3);
+
+      // Lábios
+      bc.fillStyle = "#c97a63";
+      bc.fillRect(21, 30, 9, 3);
+
+      // Argolinha lateral
+      bc.strokeStyle = "#facc15";
+      bc.lineWidth = 2;
+      bc.beginPath();
+      bc.arc(14, 27, 3.2, 0, Math.PI * 2);
+      bc.stroke();
+
+      // Blusa preta
+      bc.fillStyle = "#09090b";
+      bc.fillRect(10, 38, 34, 14);
+    }
+
+    function drawWevisson(p) {
+      const { x, y, w, h, facing, dashTimer } = p;
+      if (dashTimer > 0) { ctx.fillStyle = "rgba(56,189,248,0.35)"; ctx.fillRect(x - facing * 14, y + 6, w, h - 6); }
+      ctx.fillStyle = "#0f172a"; ctx.fillRect(x + 4, y + 34, 10, 18); ctx.fillRect(x + 20, y + 34, 10, 18);
+      ctx.fillStyle = "#2563eb"; ctx.fillRect(x + 3, y + 18, 28, 17);
+      ctx.fillStyle = "#f8fafc"; ctx.fillRect(x + (facing > 0 ? 20 : 6), y + 22, 7, 9);
+      ctx.fillStyle = "#8d5524"; ctx.fillRect(x + 5, y, 24, 19);
+      ctx.fillStyle = "#07090f"; ctx.fillRect(x + 3, y - 3, 28, 7); ctx.fillRect(x + 3, y + 2, 5, 13); ctx.fillRect(x + 26, y + 2, 5, 13);
+      ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1.6; ctx.strokeRect(x + 8, y + 7, 7, 5); ctx.strokeRect(x + 19, y + 7, 7, 5);
+    }
+
+    let lastTs = performance.now();
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000); lastTs = now;
+      if (state.quiz) {
+        const rem = Math.max(0, state.quiz.deadline - now);
+        document.getElementById("q-sec").textContent = `${(rem / 1000).toFixed(1)}s`;
+        document.getElementById("q-bar").style.width = `${(rem / 10000) * 100}%`;
+        if (rem <= 0) addFault("Tempo esgotado na validação");
+      }
+      const st = STAGES[state.stage];
+      if (!state.paused && !state.quiz) {
+        if (state.hitStop > 0) state.hitStop--;
+        else {
+          state.timeLeft -= dt;
+          if (state.timeLeft <= 0) finishStage(false);
+          const p = state.player;
+          const left = keys[state.keysMap.left] || keys["a"] || keys["A"];
+          const right = keys[state.keysMap.right] || keys["d"] || keys["D"];
+          const jump = keys[state.keysMap.jump] || keys["w"] || keys["W"] || keys["ArrowUp"];
+          const dash = keys[state.keysMap.dash];
+          if (left) { p.vx -= 980 * dt; p.facing = -1; }
+          if (right) { p.vx += 980 * dt; p.facing = 1; }
+          if (!left && !right) p.vx *= Math.pow(0.001, dt);
+          if (dash && p.dashCd <= 0) {
+            if (st.arch === "Auditoria") { addFault("Dash proibido na Auditoria"); keys[state.keysMap.dash] = false; }
+            else { p.dashTimer = 0.16; p.dashCd = 0.65; p.vx = p.facing * 520; AudioEng.dash(); }
+          }
+          p.dashTimer = Math.max(0, p.dashTimer - dt); p.dashCd = Math.max(0, p.dashCd - dt);
+          const maxSpd = p.dashTimer > 0 ? 540 : 320;
+          p.vx = Math.max(-maxSpd, Math.min(maxSpd, p.vx));
+          if (st.arch === "Auditoria" && Math.abs(p.vx) > st.speedCap) { addFault("Excesso de velocidade"); p.vx = Math.sign(p.vx) * 90; }
+          if (jump && p.grounded) { p.vy = -520; p.grounded = false; AudioEng.jump(); }
+          p.vy += 1280 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+          p.x = Math.max(16, Math.min(canvas.width - p.w - 16, p.x));
+          const floorY = 448; p.grounded = false;
+          if (p.y + p.h >= floorY) { p.y = floorY - p.h; p.vy = 0; p.grounded = true; }
+          for (const [px, py, pw] of st.plats) {
+            if (p.vy >= 0 && p.x + p.w > px && p.x < px + pw && p.y + p.h >= py && p.y + p.h <= py + 20) { p.y = py - p.h; p.vy = 0; p.grounded = true; }
+          }
+          for (const it of state.items) {
+            if (!it.done && Math.hypot((p.x + p.w / 2) - it.x, (p.y + p.h / 2) - it.y) < 38) {
+              it.done = true; state.collected++; state.score += 60 * state.combo; AudioEng.ok();
+            }
+          }
+        }
+        syncHUD();
+      }
+      ctx.save();
+      if (state.shake > 0) { ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake); state.shake *= 0.85; }
+      ctx.fillStyle = state.cfg.hc ? "#050505" : "#162033"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "rgba(148,163,184,0.08)";
+      for (let rx = 40; rx < canvas.width; rx += 140) ctx.fillRect(rx, 90, 80, 260);
+      ctx.fillStyle = "#1e293b"; ctx.fillRect(0, 448, canvas.width, 72);
+      for (let gx = 0; gx < canvas.width; gx += 40) { ctx.fillStyle = (gx / 40) % 2 === 0 ? "#334155" : "#0f172a"; ctx.fillRect(gx, 448, 40, 14); }
+      for (const [px, py, pw] of st.plats) { ctx.fillStyle = "#475569"; ctx.fillRect(px, py, pw, 14); ctx.fillStyle = "#f59e0b"; ctx.fillRect(px, py, pw, 4); }
+      if (st.arch === "Auditoria") {
+        const ratio = Math.min(1, Math.abs(state.player.vx) / st.speedCap);
+        ctx.fillStyle = "rgba(239,68,68,0.14)"; ctx.fillRect(0, 0, canvas.width, 448);
+        ctx.fillStyle = "#0f172a"; ctx.fillRect(20, 18, 220, 16);
+        ctx.fillStyle = ratio > 0.85 ? "#ef4444" : "#22c55e"; ctx.fillRect(20, 18, 220 * ratio, 16);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 11px Segoe UI"; ctx.fillText(`LIMITE AUDITORIA: ${st.speedCap}`, 28, 30);
+      }
+      for (const it of state.items) {
+        if (it.done) continue;
+        ctx.fillStyle = "#f59e0b"; ctx.fillRect(it.x - 24, it.y - 16, 48, 32);
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(it.x - 24, it.y - 16, 48, 32);
+        ctx.fillStyle = "#0f172a"; ctx.font = "bold 10px Segoe UI"; ctx.textAlign = "center"; ctx.fillText(it.label, it.x, it.y + 4); ctx.textAlign = "left";
+      }
+      const t = state.terminal;
+      ctx.fillStyle = state.collected >= 3 ? "#22c55e" : "#0284c7"; ctx.fillRect(t.x, t.y, t.w, t.h);
+      ctx.fillStyle = "#fff"; ctx.font = "bold 11px Segoe UI"; ctx.fillText(state.collected >= 3 ? "GANHO [E]" : `${state.collected}/3`, t.x + 8, t.y + 38);
+      const nextIt = state.items.find(i => !i.done);
+      const tx = nextIt ? nextIt.x : t.x + 36, ty = nextIt ? nextIt.y - 34 : t.y - 24;
+      ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.moveTo(tx, ty + 12); ctx.lineTo(tx - 9, ty); ctx.lineTo(tx + 9, ty); ctx.closePath(); ctx.fill();
+      drawWevisson(state.player);
+      ctx.restore();
+      requestAnimationFrame(tick);
+    }
+
+    function closeModals() { document.querySelectorAll(".modal").forEach(m => m.classList.remove("active")); state.paused = false; }
+
+    document.getElementById("btn-start").onclick = () => { closeModals(); initStage(state.stage); };
+    document.getElementById("btn-next").onclick = () => { document.getElementById("modal-summary").classList.remove("active"); state.paused = false; initStage(state.stage + 1); };
+    document.getElementById("btn-retry").onclick = () => { document.getElementById("modal-summary").classList.remove("active"); state.paused = false; initStage(state.stage); };
+    document.getElementById("btn-reset").onclick = () => { localStorage.removeItem(SAVE_KEY); state.score = 0; state.telemetry = []; initStage(0); };
+    document.getElementById("btn-act").onclick = openQuiz;
+
+    document.getElementById("btn-agents").onclick = () => {
+      document.getElementById("agents-list").innerHTML = AGENTS.map(([n, d]) => `<div class="agent-box"><strong>${n}</strong>${d}</div>`).join("");
+      document.getElementById("modal-agents").classList.add("active");
+    };
+
+    document.getElementById("btn-cfg").onclick = () => {
+      document.getElementById("cfg-hc").checked = !!state.cfg.hc;
+      document.getElementById("cfg-shake").checked = !!state.cfg.shake;
+      document.getElementById("cfg-audio").checked = !!state.cfg.audio;
+      const rl = document.getElementById("remap-list"); rl.innerHTML = "";
+      Object.entries(state.keysMap).forEach(([act, code]) => {
+        const row = document.createElement("div"); row.className = "remap-row";
+        row.innerHTML = `<span>Ação: <b>${act}</b></span><button class="btn sec">${code === " " ? "Espaço" : code}</button>`;
+        const btn = row.querySelector("button");
+        btn.onclick = () => {
+          btn.textContent = "Pressione...";
+          const handler = (ev) => { ev.preventDefault(); state.keysMap[act] = ev.key; btn.textContent = ev.key === " " ? "Espaço" : ev.key; saveGame(); window.removeEventListener("keydown", handler, true); };
+          window.addEventListener("keydown", handler, true);
+        };
+        rl.appendChild(row);
+      });
+      document.getElementById("modal-cfg").classList.add("active");
+    };
+
+    document.getElementById("cfg-hc").onchange = e => { state.cfg.hc = e.target.checked; syncHUD(); saveGame(); };
+    document.getElementById("cfg-shake").onchange = e => { state.cfg.shake = e.target.checked; saveGame(); };
+    document.getElementById("cfg-audio").onchange = e => { state.cfg.audio = e.target.checked; saveGame(); };
+
+    document.getElementById("btn-export").onclick = () => {
+      const rows = ["tela,motivo,timestamp", ...state.telemetry.map(r => `${r.stage},"${r.reason}",${r.ts}`)];
+      const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "relatorio-gtin-dai.csv"; a.click();
+    };
+
+    window.addEventListener("keydown", e => {
+      keys[e.key] = true;
+      if (state.quiz && ["1", "2", "3"].includes(e.key)) answerQuiz(Number(e.key) - 1);
+      if (e.key === "g" || e.key === "G") document.getElementById("btn-agents").click();
+      if (e.key === "r" || e.key === "R") document.getElementById("btn-reset").click();
+      if (e.key.toLowerCase() === state.keysMap.act.toLowerCase() || e.key === "Enter") { if (!state.paused && !state.quiz) openQuiz(); }
+    });
+    window.addEventListener("keyup", e => { keys[e.key] = false; });
+
+    document.querySelectorAll(".tbtn").forEach(btn => {
+      const act = btn.dataset.act, map = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", dash: "Shift" };
+      btn.onpointerdown = () => { if (act === "act") openQuiz(); else keys[map[act]] = true; };
+      btn.onpointerup = () => { if (map[act]) keys[map[act]] = false; };
+      btn.onpointerleave = () => { if (map[act]) keys[map[act]] = false; };
+    });
+
+    loadGame(); drawDaiPortrait(); initStage(state.stage); state.paused = true; requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
